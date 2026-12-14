@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Training monitor: canine-impaction-xai</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --page: #f6f6f4; --surface-1: #ffffff; --border: #e3e3df; --grid: #ececea;
+  --text-primary: #191919; --text-secondary: #666666;
+  --series-1: #257de0; --neutral: #8a8a86; --heat: 37, 125, 224;
+  --good: #1a7f37; --warning: #9a6700; --critical: #c62828;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --page: #111111; --surface-1: #191919; --border: #2e2e2e; --grid: #262626;
+    --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --series-1: #338ced; --neutral: #8a8a8a; --heat: 51, 140, 237;
+    --good: #0aac23; --warning: #d28e05; --critical: #eb6263;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.5 -apple-system, "Segoe UI", "Sarabun", "Thonburi", sans-serif; }
+.viz-root { background: var(--page); color: var(--text-primary); min-height: 100vh; padding: 20px 24px 40px; }
+h1 { font-size: 20px; margin: 0; }
+h2 { font-size: 15px; margin: 0 0 12px; }
+.sub { color: var(--text-secondary); font-size: 13px; }
+header { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+.tile .label { color: var(--text-secondary); font-size: 12px; }
+.tile .value { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.meter { height: 6px; background: var(--grid); border-radius: 3px; overflow: hidden; margin-top: 8px; }
+.meter > i { display: block; height: 100%; background: var(--series-1); border-radius: 3px; }
+.status { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.status.ok { color: var(--good); } .status.warn { color: var(--warning); } .status.bad { color: var(--critical); }
+.job { display: grid; grid-template-columns: 220px 1fr 90px; gap: 12px; align-items: center; padding: 8px 0; border-top: 1px solid var(--grid); }
+.job:first-of-type { border-top: 0; }
+.job .name { font-weight: 600; }
+table { border-collapse: separate; border-spacing: 2px; font-variant-numeric: tabular-nums; }
+th { font-weight: 500; color: var(--text-secondary); font-size: 12px; padding: 2px 8px; text-align: center; }
+th.row { text-align: left; white-space: nowrap; }
+td.cell { width: 62px; height: 30px; text-align: center; border-radius: 4px; background: var(--grid); cursor: default; }
+td.cell.pending { color: var(--text-secondary); background: transparent; border: 1px dashed var(--border); }
+td.cell.running { outline: 2px solid var(--series-1); outline-offset: -2px; }
+.exps { display: grid; grid-template-columns: repeat(auto-fill, minmax(430px, 1fr)); gap: 12px; }
+.exp { border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+.exp .title { font-weight: 600; }
+.exp .meta { color: var(--text-secondary); font-size: 12px; margin-bottom: 8px; }
+.exp .foot { margin-top: 8px; font-size: 13px; }
+pre { margin: 0; font: 12px/1.5 ui-monospace, Menlo, monospace; color: var(--text-secondary); white-space: pre-wrap; }
+svg text { fill: var(--text-secondary); font-size: 12px; }
+svg text.name { fill: var(--text-primary); }
+#tip { position: fixed; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border); border-radius: 6px;
+  padding: 8px 10px; font-size: 12px; box-shadow: 0 2px 10px rgba(0,0,0,.15); display: none; max-width: 320px; z-index: 5; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--text-secondary); margin-bottom: 6px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: -1px; }
+details summary { cursor: pointer; color: var(--text-secondary); font-size: 13px; }
+.note { color: var(--text-secondary); font-size: 12px; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div class="viz-root">
+  <header>
+    <div>
+      <h1>Training monitor</h1>
+      <div class="sub">canine-impaction-xai · จำแนกฟันเขี้ยวฝัง Normal / AE / SR</div>
+    </div>
+    <div id="conn" class="status warn">กำลังเชื่อมต่อ…</div>
+  </header>
+
+  <div class="tiles" id="tiles"></div>
+
+  <div class="card">
+    <h2>งานที่กำลังรัน</h2>
+    <div id="jobs" class="sub">ยังไม่มีข้อมูล</div>
+  </div>
+
+  <div class="card">
+    <h2 id="chart-title">ผลรวมของแต่ละการทดลอง</h2>
+    <div class="legend">
+      <span><i style="background:var(--series-1)"></i><span id="legend-main">โมเดลภาพ (จุด = ค่ารวม, เส้น = 95% CI)</span></span>
+      <span><i style="background:var(--neutral)"></i>baseline จากคะแนนทันตแพทย์</span>
+    </div>
+    <div id="chart"></div>
+    <div class="note" id="chart-note"></div>
+    <details><summary>ดูเป็นตาราง</summary><div id="chart-table"></div></details>
+  </div>
+
+  <div class="card">
+    <h2 id="grid-title">ผลรายรอบของแต่ละ Retrain × Fold</h2>
+    <div class="sub" style="margin-bottom:12px" id="grid-note"></div>
+    <div id="exps" class="exps"></div>
+  </div>
+
+  <div class="card">
+    <h2>Log ล่าสุด</h2>
+    <div id="logs"></div>
+  </div>
+</div>
+<div id="tip"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const f3 = v => v == null ? "–" : v.toFixed(3);
+const TASK = { a: "AE กับ SR", b: "3 คลาส", c: "Normal กับฟันฝัง", source: "แหล่งภาพ" };
+const tip = $("tip");
+
+function showTip(ev, html) {
+  tip.innerHTML = html; tip.style.display = "block";
+  const x = Math.min(ev.clientX + 14, window.innerWidth - tip.offsetWidth - 10);
+  tip.style.left = x + "px"; tip.style.top = (ev.clientY + 14) + "px";
+}
+document.addEventListener("mouseover", ev => {
+  const el = ev.target.closest("[data-tip]");
+  if (el) showTip(ev, el.dataset.tip); else tip.style.display = "none";
+});
+document.addEventListener("mousemove", ev => {
+  const el = ev.target.closest("[data-tip]");
+  if (el) showTip(ev, el.dataset.tip);
+});
+
+let MODE = "cv";
+const M = () => MODE === "holdout"
+  ? { cell: "macro_f1", name: "Macro-F1", v: "test_macro_f1", lo: "test_f1_lo", hi: "test_f1_hi", bal: "test_balanced_accuracy", chance: 1 / 3 }
+  : { cell: "auroc", name: "AUROC", v: "pooled_auroc", lo: "auroc_lo", hi: "auroc_hi", bal: "pooled_bal_acc", chance: 0.5 };
+function setTexts() {
+  const h = MODE === "holdout";
+  $("chart-title").textContent = h ? "Macro-F1 บนชุด test (20% ที่กันไว้)" : "AUROC รวมทุก fold เทียบ baseline";
+  $("chart-note").textContent = h
+    ? "ค่าบนชุด test จากการเฉลี่ยความน่าจะเป็นของโมเดลทั้ง 5 fold และทุก Retrain ที่รันครบ เส้น = 95% CI (bootstrap ระดับผู้ป่วย) เส้นประตั้ง = ระดับสุ่มของ 3 คลาส (0.33) ค่าคำนวณบนเครื่องเทรน อาจตามหลังตารางราวหนึ่งนาที"
+    : "แสดงเฉพาะการทดลองที่มี seed รันครบอย่างน้อยหนึ่งชุด ค่ารวมคำนวณบนเครื่องเทรน อาจตามหลังตารางด้านล่างราวหนึ่งนาที เส้นประตั้ง = ระดับสุ่ม (0.5)";
+  $("grid-title").textContent = h ? "ผลรายรอบ: Macro-F1 บนชุด test ของแต่ละ Retrain × Fold" : "ผลรายรอบ: AUROC ของแต่ละ Retrain × Fold";
+  $("grid-note").textContent = h
+    ? "ข้อมูล 80% แบ่ง 5 fold · แต่ละช่องคือโมเดลที่เทรนด้วย 4 fold ใช้ fold ที่ระบุเป็น validation แล้ววัดบนชุด test 20% · หนึ่งโมเดลเทรน 15 รอบ = Retrain 3 ครั้ง × 5 fold"
+    : "หนึ่งโมเดลเทรน 15 รอบ = Retrain 3 ครั้ง (seed ต่างกัน) × 5 fold · linear probe เทรน 5 รอบเพราะผลไม่ขึ้นกับ seed";
+}
+function label(e) { return e.experiment + (e.variant ? " · " + e.variant : " · " + e.model); }
+
+function renderTiles(d) {
+  const done = d.experiments.reduce((s, e) => s + e.runs, 0);
+  const total = d.experiments.reduce((s, e) => s + e.expected, 0);
+  let html = d.gpus.map(g => `<div class="tile"><div class="label">GPU ${g.index} · ${esc(g.name)}</div>
+    <div class="value">${g.util}%</div><div class="sub">หน่วยความจำ ${(g.mem_used / 1024).toFixed(1)} / ${(g.mem_total / 1024).toFixed(1)} GB</div>
+    <div class="meter"><i style="width:${Math.round(100 * g.mem_used / g.mem_total)}%"></i></div></div>`).join("");
+  html += `<div class="tile"><div class="label">รอบการเทรนที่เสร็จแล้ว</div><div class="value">${done} / ${total}</div>
+    <div class="sub">นับเฉพาะการทดลองที่เริ่มรันแล้ว ${d.experiments.length} ชุด</div>
+    <div class="meter"><i style="width:${total ? Math.round(100 * done / total) : 0}%"></i></div></div>`;
+  $("tiles").innerHTML = html;
+}
+
+function renderJobs(d) {
+  const byKey = Object.fromEntries(d.experiments.map(e => [e.key, e]));
+  $("jobs").innerHTML = d.jobs.map(j => {
+    const e = j.running_key ? byKey[j.running_key] : null;
+    let state, cls;
+    if (j.finished) { state = "✓ เสร็จแล้ว"; cls = "ok"; }
+    else if (j.failed) { state = "✕ มีข้อผิดพลาด"; cls = "bad"; }
+    else { state = "● กำลังรัน"; cls = "warn"; }
+    const name = j.finished || !j.current ? "–" : (e ? label(e) : j.current.experiment + " · " + j.current.model);
+    const pct = e ? Math.round(100 * e.runs / e.expected) : 0;
+    return `<div class="job"><div><div class="name">${esc(j.log.replace("logs/", ""))}</div>
+      <div class="sub">${esc(name)}</div></div>
+      <div>${e && !j.finished ? `<div class="meter"><i style="width:${pct}%"></i></div><div class="sub">${e.runs} / ${e.expected} รอบ · task ${esc(TASK[e.task] || e.task)}</div>` : ""}</div>
+      <div class="status ${cls}">${state}</div></div>`;
+  }).join("") || "ยังไม่มีข้อมูล";
+  $("logs").innerHTML = d.jobs.map(j => `<details ${j.finished ? "" : "open"}><summary>${esc(j.log)}</summary><pre>${esc(j.tail.join("\n"))}</pre></details>`).join("");
+}
+
+function renderChart(d) {
+  const m = M(), tasks = new Set(d.experiments.map(e => e.task));
+  const rows = MODE === "holdout" ? [] : d.reference.filter(r => tasks.has(r.task)).map(r => ({ name: r.label, v: r.auroc, lo: r.lo, hi: r.hi, ref: true, task: r.task, extra: r.note }));
+  d.experiments.forEach(e => {
+    if (e.pooled && e.pooled[m.v] != null)
+      rows.push({ name: label(e), v: e.pooled[m.v], lo: e.pooled[m.lo], hi: e.pooled[m.hi], task: e.task,
+        extra: `balanced accuracy ${f3(e.pooled[m.bal])} · ${e.pooled.seeds_complete} Retrain ครบ · ${e.runs}/${e.expected} รอบ` +
+          (e.pooled.test_auroc_AE_vs_SR != null ? ` · AUROC แยก AE กับ SR ${f3(e.pooled.test_auroc_AE_vs_SR)}` : "") });
+  });
+  const groups = [...new Set(rows.map(r => r.task))];
+  const W = Math.max(640, $("chart").clientWidth), left = 300, right = 70, rowH = 26, top = 8;
+  const x0 = MODE === "holdout" ? 0.2 : 0.4;
+  const x = v => left + (Math.min(1, Math.max(x0, v)) - x0) / (1 - x0) * (W - left - right);
+  let y = top, body = "", table = "<table><tr><th class='row'>การทดลอง</th><th>" + m.name + "</th><th>95% CI</th></tr>";
+  const ticks = MODE === "holdout" ? [0.2, 0.4, 0.6, 0.8, 1.0] : [0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0];
+  let marks = "";
+  groups.forEach(g => {
+    y += 20;
+    marks += `<text x="0" y="${y - 6}" style="font-weight:600">Task ${esc(g)}: ${esc(TASK[g] || g)}</text>`;
+    rows.filter(r => r.task === g).sort((a, b) => b.v - a.v).forEach(r => {
+      const cy = y + rowH / 2, col = r.ref ? "var(--neutral)" : "var(--series-1)";
+      const t = `<b>${esc(r.name)}</b><br>${m.name} ${f3(r.v)} (95% CI ${f3(r.lo)}–${f3(r.hi)})<br>${esc(r.extra || "")}`;
+      marks += `<g data-tip="${esc(t)}"><rect x="0" y="${y}" width="${W}" height="${rowH}" fill="transparent"/>
+        <text class="name" x="${left - 12}" y="${cy + 4}" text-anchor="end">${esc(r.name)}</text>
+        <line x1="${x(r.lo)}" x2="${x(r.hi)}" y1="${cy}" y2="${cy}" stroke="${col}" stroke-width="2" stroke-linecap="round"/>
+        <circle cx="${x(r.v)}" cy="${cy}" r="5" fill="${col}" stroke="var(--surface-1)" stroke-width="2"/>
+        <text x="${W - right + 10}" y="${cy + 4}">${f3(r.v)}</text></g>`;
+      table += `<tr><th class="row">${esc(r.name)}</th><td class="cell">${f3(r.v)}</td><td class="cell" style="width:120px">${f3(r.lo)}–${f3(r.hi)}</td></tr>`;
+      y += rowH;
+    });
+    y += 6;
+  });
+  const H = y + 26;
+  ticks.forEach(t => {
+    body += `<line x1="${x(t)}" x2="${x(t)}" y1="${top}" y2="${y}" stroke="var(--grid)"/>
+      <text x="${x(t)}" y="${y + 16}" text-anchor="middle">${t.toFixed(1)}</text>`;
+  });
+  body += `<line x1="${x(m.chance)}" x2="${x(m.chance)}" y1="${top}" y2="${y}" stroke="var(--neutral)" stroke-dasharray="4 4"/>`;
+  $("chart").innerHTML = rows.length ? `<svg width="${W}" height="${H}" role="img" aria-label="ผลต่อการทดลอง">${body}${marks}</svg>` : "<div class='sub'>ยังไม่มีผล</div>";
+  $("chart-table").innerHTML = table + "</table>";
+}
+
+function renderExps(d) {
+  const running = new Set(d.jobs.filter(j => !j.finished && j.running_key).map(j => j.running_key));
+  const mm = M();
+  $("exps").innerHTML = d.experiments.map(e => {
+    const seeds = e.expected === 5 ? [0] : [0, 1, 2];
+    let nextMarked = false, html = `<table><tr><th></th>${[0, 1, 2, 3, 4].map(f => `<th>Fold ${f}</th>`).join("")}<th>เฉลี่ย</th></tr>`;
+    seeds.forEach(s => {
+      const vals = [];
+      html += `<tr><th class="row">Retrain ${s + 1}</th>`;
+      for (let f = 0; f < 5; f++) {
+        const c = e.cells[s + "-" + f];
+        if (c) {
+          const cv = c[mm.cell];
+          if (cv != null) vals.push(cv);
+          const a = cv == null ? 0 : Math.max(0, Math.min(1, (cv - mm.chance) / (1 - mm.chance))) * 0.75;
+          const t = `<b>${esc(label(e))}</b><br>Retrain ${s + 1} (seed ${s}) · Fold ${f}<br>${MODE === "holdout" ? "ชุด test: " : ""}macro-F1 ${f3(c.macro_f1)} · balanced accuracy ${f3(c.bal_acc)} · AUROC ${f3(c.auroc)}${MODE === "holdout" ? `<br>validation (fold ${f}): macro-F1 ${f3(c.val_macro_f1)} · balanced accuracy ${f3(c.val_bal_acc)}` : ""}<br>epoch ที่ใช้ ${c.epoch ?? "–"} · ${c.seconds ?? "–"} วินาที`;
+          html += `<td class="cell" style="background:rgba(var(--heat),${a.toFixed(2)})" data-tip="${esc(t)}">${f3(cv)}</td>`;
+        } else {
+          const isNext = running.has(e.key) && !nextMarked; if (isNext) nextMarked = true;
+          html += `<td class="cell pending ${isNext ? "running" : ""}" data-tip="${isNext ? "กำลังเทรนรอบนี้" : "ยังไม่ได้รัน"}">${isNext ? "…" : ""}</td>`;
+        }
+      }
+      html += `<td class="cell" style="background:transparent;font-weight:600">${vals.length ? f3(vals.reduce((a, b) => a + b, 0) / vals.length) : "–"}</td></tr>`;
+    });
+    html += "</table>";
+    const p = e.pooled;
+    return `<div class="exp"><div class="title">${esc(label(e))}</div>
+      <div class="meta">${esc(e.model)} · task ${esc(TASK[e.task] || e.task)} · ${e.img}px · ${e.runs}/${e.expected} รอบ${running.has(e.key) ? " · กำลังรัน" : ""}</div>${html}
+      <div class="foot">${p && p[mm.v] != null ? `${mm.name} ${MODE === "holdout" ? "บนชุด test (รวมทุกโมเดล)" : "รวมทุก fold"} <b>${f3(p[mm.v])}</b> (${f3(p[mm.lo])}–${f3(p[mm.hi])}) · balanced accuracy ${f3(p[mm.bal])}` : `${mm.name} เฉลี่ยรายรอบ ${f3(e.fold_mean)} <span class="sub">(ยังไม่มีค่ารวม)</span>`}</div></div>`;
+  }).join("") || "<div class='sub'>ยังไม่มีผล</div>";
+}
+
+async function refresh() {
+  try {
+    const d = await (await fetch("/api/status", { cache: "no-store" })).json();
+    const c = $("conn");
+    if (d.error) { c.className = "status bad"; c.textContent = `✕ ดึงข้อมูลไม่ได้ (${d.error_at || ""}): ${d.error}` + (d.updated ? ` · ข้อมูลล่าสุด ${d.updated}` : ""); }
+    else { c.className = "status ok"; c.textContent = `✓ อัปเดตล่าสุด ${d.updated} · รีเฟรชทุก 15 วินาที`; }
+    MODE = d.mode || "cv"; setTexts();
+    renderTiles(d); renderJobs(d); renderChart(d); renderExps(d);
+  } catch (err) {
+    $("conn").className = "status bad"; $("conn").textContent = "✕ ติดต่อ monitor server ไม่ได้";
+  }
+}
+refresh(); setInterval(refresh, 15000);
+window.addEventListener("resize", refresh);
+</script>
+</body>
+</html>

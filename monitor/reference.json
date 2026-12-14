@@ -1,0 +1,18 @@
+[
+ {
+  "label": "E1.2 · Logistic regression จากคะแนนทันตแพทย์",
+  "task": "a",
+  "auroc": 0.815,
+  "lo": 0.733,
+  "hi": 0.888,
+  "note": "baseline ไม่ใช้ภาพ: alpha, sector, vertical, อายุ, เพศ (src/baselines.py)"
+ },
+ {
+  "label": "E1.1 · กฎคะแนนรวม ≥ 7",
+  "task": "a",
+  "auroc": 0.75,
+  "lo": 0.668,
+  "hi": 0.832,
+  "note": "baseline ไม่ใช้ภาพ: alpha + sector + vertical (src/baselines.py)"
+ }
+]
