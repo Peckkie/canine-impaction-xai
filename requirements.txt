@@ -1,4 +1,12 @@
+# Data preparation and baselines
 numpy
 pandas
 openpyxl
 pillow
+scipy
+scikit-learn
+
+# Image models (install torch and torchvision for your CUDA version first)
+torch
+torchvision
+timm

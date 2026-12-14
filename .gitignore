@@ -14,6 +14,8 @@ data/
 # Model outputs
 outputs/
 runs/
+runs_*/
+logs/
 checkpoints/
 *.pt
 *.pth
