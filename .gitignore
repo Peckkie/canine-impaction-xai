@@ -1,0 +1,33 @@
+# Patient data: never commit radiographs or label sheets
+data/
+*.zip
+*.xlsx
+*.xls
+*.csv
+*.png
+*.jpg
+*.jpeg
+*.PNG
+*.JPG
+*.dcm
+
+# Model outputs
+outputs/
+runs/
+checkpoints/
+*.pt
+*.pth
+*.ckpt
+*.onnx
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
